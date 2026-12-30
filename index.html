@@ -18,26 +18,31 @@ nav{display:flex;gap:8px;margin:14px 0}nav a{flex:1;text-align:center;padding:12
 nav a[aria-current]{background:var(--ink);color:var(--bg);font-weight:700}
 progress{width:100%;height:16px;accent-color:var(--pink)}
 details,article{background:var(--card);border:2px solid var(--line);border-radius:14px;margin:10px 0;padding:0 14px}
-article{padding:12px 14px;white-space:pre-line}
+article{min-height:260px;padding:12px 14px;white-space:pre-line}
 details.ok{background:var(--soft)}
 summary{padding:14px 0;cursor:pointer;font-weight:700}summary small{float:right;font-weight:400;color:var(--mute)}
 details>div{padding-bottom:14px}
 input,select,textarea,button{font:inherit;width:100%;min-height:48px;padding:8px 12px;border-radius:10px;border:2px solid var(--line);background:var(--card);color:var(--ink)}
-button{cursor:pointer;background:var(--pink);border-color:var(--pink);color:var(--on);font-weight:700}
+button:disabled{opacity:.4}button{cursor:pointer;background:var(--pink);border-color:var(--pink);color:var(--on);font-weight:700}
 form{display:grid;gap:8px;margin:8px 0}label{display:block;margin:8px 0;font-size:.95rem}
 fieldset{border:0;padding:0;margin:0;min-width:0}
 ul{list-style:none;margin:0;padding:0}li{display:flex;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
 li span{flex:1;min-width:0;overflow-wrap:anywhere}li button{width:auto}
 .big{font-size:2rem;font-weight:700}
 :focus-visible{outline:3px solid var(--ink);outline-offset:2px}[hidden]{display:none}
+dialog{max-width:320px;width:90%;border:2px solid var(--line);border-radius:20px;background:var(--card);color:var(--ink);text-align:center}dialog::backdrop{background:#2a1a16b3}dialog a{color:var(--pink)}#art svg{width:180px;height:180px;animation:grow .8s ease-out}@keyframes grow{from{transform:scale(.3);opacity:0}}@media(prefers-reduced-motion:reduce){#art svg{animation:none}}
+#wcard{min-height:230px;display:flex;flex-direction:column;justify-content:center;border-radius:20px;background:#5a3428;color:#fff8f6;padding:16px}#wcard p{color:#ffd3de}#wnum{font-size:3.2rem;line-height:1.1;overflow-wrap:anywhere}#wrap form button:disabled{opacity:.4}
 </style>
 </head>
 <body>
 <main>
 <h1 id="date">Today</h1>
 <p id="status" role="status">Loading your entries…</p>
-<nav><a href="#today">Today</a><a href="#journal">Journal</a></nav>
+<nav><a href="#today">Today</a><a href="#journal">Journal</a><a href="#graphs">Graphs</a></nav>
 <div id="today">
+<article><strong>Today’s affirmation</strong>
+<span id="affirm"></span></article>
+<label>Day you are editing<input type="date" id="pick"></label>
 <p id="next"></p><progress id="prog" max="11" value="0" aria-label="Today's check-ins"></progress>
 <fieldset id="dayset">
 <details name="c" id="cverse"><summary>Bible verse <small></small></summary><div><label>Verse reference<input data-k="ref" placeholder="Book, chapter and verse"></label><label>The verse<textarea data-k="verse" rows="4"></textarea></label><label>My reflection<textarea data-k="reflect" rows="6" placeholder="What stands out to me today?"></textarea></label></div></details>
@@ -58,10 +63,14 @@ li span{flex:1;min-width:0;overflow-wrap:anywhere}li button{width:auto}
 <button id="finish">Finish my day</button>
 </div>
 <div id="journal" hidden></div>
+<div id="graphs" hidden></div>
 </main>
+<dialog id="wrap" aria-label="Year in review"><p id="wtitle"></p><div id="wcard" aria-live="polite"><strong id="wnum"></strong><p id="wtext"></p></div><p id="wpage"></p><form><button type="button" id="wprev">‹ Previous</button><button type="button" id="wnext">Next ›</button><button type="button" id="wclose">Close</button></form></dialog>
+<dialog id="party" aria-labelledby="pmsg"><div id="art"></div><p id="pmsg"></p><p id="psafe" hidden>You logged SI for this day. You deserve support: <a href="tel:988">call</a> or <a href="sms:988">text 988</a>, or call 911 if you are in immediate danger.</p><button type="button" id="pclose">Close</button></dialog>
 <script>
 const $=id=>document.getElementById(id),KEY='home-ledger',Q=s=>[...document.querySelectorAll(s)];
-let items={},col=null,ready=false,queue=Promise.resolve();
+const PG={};
+let sel='',editId='',items={},col=null,ready=false,queue=Promise.resolve();
 const day=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const nice=s=>new Date(s+'T12:00').toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
 const cash=n=>n.toLocaleString('en-US',{style:'currency',currency:'USD'});
@@ -70,8 +79,9 @@ const fail=()=>$('status').textContent='That change did not save. Check your con
 const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(items))}catch(e){fail()}};
 function write(id,v){if(!ready)return false;v?items[id]=v:delete items[id];render();
  queue=queue.then(()=>col?(v?col.doc(id).set(v):col.doc(id).delete()):keep()).catch(fail);return true}
-const today=()=>items['w-'+day()]||{type:'well',date:day()};
-const patch=p=>write('w-'+day(),{...today(),...p});
+const cur=()=>sel||day();
+const today=()=>items['w-'+cur()]||{type:'well',date:cur()};
+const patch=p=>write('w-'+cur(),{...today(),...p});
 const of=t=>Object.entries(items).filter(([,v])=>v.type===t);
 function row(list,text,actions=[]){const li=document.createElement('li'),s=document.createElement('span');s.textContent=text;li.append(s);
  for(const [t,f] of actions){const b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=f;li.append(b)}$(list).append(li)}
@@ -82,8 +92,10 @@ const moneyOn=d=>of('money').filter(([,v])=>v.date===d).map(([,v])=>(v.dir==='in
 const choresOn=d=>of('chore').filter(([,v])=>v.done===d).map(([,v])=>'Chore done: '+v.name);
 const CATS=['Payroll', 'Rent', 'Phone', 'Utilities', 'Car insurance', 'Student loans', 'Credit cards', 'Groceries', 'Gas', 'Fun'];
 function totals(m){const t={};of('money').filter(([,v])=>v.date.startsWith(m)).forEach(([,v])=>t[v.name]=(t[v.name]||0)+v.amt);return [...new Set([...CATS,...Object.keys(t)])].map(k=>k+': '+cash(t[k]||0)).join('\n')}
+const AFFIRM=['I can take today one step at a time.','My worth is not measured by what I finish.','Small steps still count.','I am allowed to rest.','I can begin again at any moment.','I deserve patience, including my own.','Asking for help is a strong choice.','I am more than a hard day.','I can do one thing, and that is enough to start.','My feelings are real, and I can get support with them.','I matter, on quiet days and busy ones.','I am learning what helps me.','I can be gentle with myself today.','I do not have to do everything at once.','Taking care of myself is worth my time.','I am worthy of love and care.','Progress does not need to be perfect.','I can pause, breathe and choose my next step.','I have people and places I can turn to.','Today I can treat myself with kindness.','I am allowed to ask for what I need.'];
 function render(){
- const w=today(),d=day();$('date').textContent=nice(d);
+ $('affirm').textContent=AFFIRM[Math.round(Date.parse(day())/864e5)%AFFIRM.length];
+ const w=today(),d=cur();$('date').textContent=nice(d);$('pick').max=day();$('pick').value=d;
  Q('[data-k]').forEach(e=>{if(e!==document.activeElement)e.value=w[e.dataset.k]??''});
  $('water').textContent=(w.water||0)+' of 16 cups';
  $('lMoney').textContent=$('lChore').textContent=$('lMeds').textContent='';
@@ -98,9 +110,9 @@ function render(){
  $('cats').textContent=totals(d.slice(0,7));
  $('help').hidden=!(w.si||'').startsWith('Yes');
  $('care').hidden=!['Very low','Very high','Mixed (high and low)'].includes(w.mood);
- month.sort((a,b)=>b[1].at-a[1].at).forEach(([id,v])=>row('lMoney',v.date.slice(5)+' '+v.name+' '+(v.dir==='in'?'+':'−')+cash(v.amt),[['Delete',()=>write(id)]]));
+ month.sort((a,b)=>b[1].at-a[1].at).forEach(([id,v])=>row('lMoney',v.date.slice(5)+' '+v.name+' '+(v.dir==='in'?'+':'−')+cash(v.amt),[['Edit',()=>{const f=$('fMoney').elements;editId=id;if(![...f.name.options].some(o=>o.text===v.name))f.name.add(new Option(v.name));f.name.value=v.name;f.amt.value=v.amt;f.amt.focus()}],['Delete',()=>write(id)]]));
  const chores=of('chore').sort((a,b)=>due(a[1])-due(b[1]));
- chores.forEach(([id,c])=>{const n=due(c);row('lChore',c.name+(c.done===d?' (done today)':n<=0?' (ready now)':' (in '+n+' days)'),[...(c.done===d?[]:[['Done',()=>write(id,{...c,done:d})]]),['Delete',()=>write(id)]])});
+ chores.forEach(([id,c])=>{const n=due(c);row('lChore',c.name+(c.done===d?' (done today)':n<=0?' (ready now)':' (in '+n+' days)'),[...(c.done===d?[]:[['Done',()=>write(id,{...c,done:c.done>d?c.done:d})]]),['Delete',()=>write(id)]])});
  $('books').textContent='Books finished so far: '+new Set(of('well').filter(([,v])=>v.finished).map(([,v])=>(v.book||v.date).trim().toLowerCase())).size;
  const checks={verse:[!!(w.ref||w.verse||w.reflect)],steps:[!!w.steps],mood:[!!w.mood],meds:[!!(w.taken?.length||w.meds)],water:[w.water>0,(w.water||0)+'/16'],sleep:[!!w.sleep],workout:[!!(w.workout||w.move||w.weight)],food:[!!(w.breakfast||w.lunch||w.dinner||w.snacks)],book:[!!(w.book||w.pages||w.readmin)],money:[moneyOn(d).length>0],chore:[choresOn(d).length>0]};
  let n=0,next='';
@@ -110,30 +122,88 @@ function render(){
  $('dayset').disabled=$('note').disabled=!!w.done;
  $('finish').textContent=w.done?'Reopen today':'Finish my day';
  const j=$('journal'),open=new Set(Q('#journal details[open]').map(e=>e.dataset.m)),first=!j.querySelector('details');j.textContent='';
- const days=of('well').filter(([,v])=>v.done||v.date<d).sort((a,b)=>b[1].date.localeCompare(a[1].date));
+ const days=of('well').filter(([,v])=>v.done||v.date<day()).sort((a,b)=>b[1].date.localeCompare(a[1].date));
  const months=[...new Set([...days.map(([,v])=>v.date),...of('money').map(([,v])=>v.date)].map(x=>x.slice(0,7)))].sort().reverse();
- for(const m of months){const box=document.createElement('details'),head=document.createElement('summary');box.dataset.m=m;box.open=first?m===d.slice(0,7):open.has(m);
-  head.textContent=new Date(m+'-15T12:00').toLocaleDateString('en-US',{month:'long',year:'numeric'})+' journal'+(m===d.slice(0,7)?' (in progress)':'');
-  const add=(title,body)=>{const a=document.createElement('article'),h=document.createElement('strong');h.textContent=title;a.append(h,'\n'+body);box.append(a)};
-  box.append(head);add('Money this month',totals(m));
-  days.filter(([,v])=>v.date.startsWith(m)).forEach(([,v])=>add(nice(v.date)+(v.done?'':' (partly logged)'),v.entry||lines(v).join('\n')||'A quiet day.'));j.append(box)}
+ for(const y of [...new Set(months.map(m=>m.slice(0,4)))]){const b=document.createElement('button');b.type='button';b.textContent=y+' year in review'+(y===day().slice(0,4)?' (so far)':'');b.onclick=()=>wrapped(y);j.append(b)}
+ for(const m of months){const box=document.createElement('details'),head=document.createElement('summary');box.dataset.m=m;box.open=first?m===day().slice(0,7):open.has(m);
+  head.textContent=new Date(m+'-15T12:00').toLocaleDateString('en-US',{month:'long',year:'numeric'})+(m<day().slice(0,7)?' journal':' pages (journal in progress)');
+  const add=(title,body)=>{const a=document.createElement('article'),h=document.createElement('strong');h.textContent=title;a.append(h,'\n'+body);box.append(a);return a};
+  box.append(head);const pages=[];
+  days.filter(([,v])=>v.date.startsWith(m)).reverse().forEach(([,v])=>{const a=add(nice(v.date)+(v.done?'':' (partly logged)'),v.entry||lines(v).join('\n')||'A quiet day.'),e=document.createElement('button');e.type='button';e.textContent='Edit this day';e.onclick=()=>{go(v.date);location.hash='today'};a.append(e);pages.push(a)});const done=m<day().slice(0,7),last=add(done?'Month in review':'Money so far this month',totals(m));pages.push(last);
+  if(!(m in PG))PG[m]=done?0:Math.max(0,pages.length-2);
+  const bar=document.createElement('p'),label=document.createElement('span'),prev=document.createElement('button'),next=document.createElement('button');
+  const show=()=>{const i=PG[m]=Math.min(PG[m],pages.length-1);pages.forEach((a,n)=>a.hidden=n!==i);label.textContent='Page '+(i+1)+' of '+pages.length;prev.disabled=!i;next.disabled=i===pages.length-1};
+  for(const [b,t,step] of [[prev,'‹ Previous',-1],[next,'Next ›',1]]){b.type='button';b.textContent=t;b.style.width='auto';b.onclick=()=>{PG[m]+=step;show()}}
+  bar.style.cssText='display:flex;gap:8px;align-items:center;justify-content:space-between';bar.append(prev,label,next);box.append(bar);show();j.append(box)}
  if(!months.length)j.textContent='Finished days will appear here.';
+ graphs();
 }
 Q('[data-k]').forEach(e=>e.onchange=()=>patch({[e.dataset.k]:e.value}));
 $('plus').onclick=()=>patch({water:+(today().water||0)+1});
 $('minus').onclick=()=>patch({water:Math.max(0,(today().water||0)-1)});
-$('finish').onclick=()=>{const w=today(),d=day();if(w.done)return patch({done:false,entry:''});
- patch({done:true,entry:[...lines(w),...moneyOn(d),...choresOn(d)].join('\n')})};
+function celebrate(w){
+ const n=of('well').filter(([,v])=>v.done).length,ring=(k,rad,size,fill)=>[...Array(k)].map((_,i)=>`<circle cx="${100+rad*Math.cos(i*2*Math.PI/k)}" cy="${100+rad*Math.sin(i*2*Math.PI/k)}" r="${size}" fill="${fill}"/>`).join('');
+ const art=[ring(8,48,30,'#e68aa8')+'<circle cx="100" cy="100" r="34" fill="#7a4a38"/>',
+  '<path d="M100 170C40 128 20 100 20 70a40 40 0 0 1 80-12 40 40 0 0 1 80 12c0 30-20 58-80 100z" fill="#d9668c"/>',
+  ring(12,75,10,'#a9745c')+'<circle cx="100" cy="100" r="50" fill="#f0a3bb"/>'];
+ const msg=['You finished an entry. That took effort, and it counts.','You showed up for yourself today.','Another page is saved. Well done.','You took time to care for yourself. That matters.'];
+ $('art').innerHTML=`<svg viewBox="0 0 200 200" aria-hidden="true">${art[n%art.length]}</svg>`;
+ $('pmsg').textContent=msg[n%msg.length]+' Finished entries: '+n+'.';
+ $('psafe').hidden=!(w.si||'').startsWith('Yes');
+ $('party').showModal()}
+$('pclose').onclick=()=>$('party').close();
+let slides=[],at=0;
+function slide(){const [num,text]=slides[at];$('wnum').textContent=num;$('wtext').textContent=text;$('wpage').textContent=(at+1)+' of '+slides.length;$('wprev').disabled=!at;$('wnext').disabled=at===slides.length-1;$('wcard').style.background=['#5a3428','#8c3354','#6d4534','#a83e63'][at%4]}
+function wrapped(y){const ws=of('well').map(x=>x[1]).filter(v=>v.date.startsWith(y)),sum=k=>ws.reduce((t,v)=>t+(+v[k]||0),0),count=f=>ws.filter(f).length,num=n=>Math.round(n).toLocaleString('en-US');
+ const nights=count(v=>+v.sleep),money=of('money').map(x=>x[1]).filter(v=>v.date.startsWith(y)),total=c=>money.filter(v=>v.name===c).reduce((t,v)=>t+v.amt,0);
+ slides=[[y,'Your year in pages. Here is what you did for yourself.']];
+ for(const [n,text] of [[ws.length,'days you checked in'],[count(v=>v.done),'entries finished'],[sum('water'),'cups of water'],[nights&&(sum('sleep')/nights).toFixed(1),'hours of sleep on an average logged night'],[sum('steps'),'steps'],[sum('move'),'minutes of workouts'],[sum('readmin'),'minutes of reading'],[sum('pages'),'pages read'],[count(v=>v.finished),'books finished'],[count(v=>v.ref||v.verse||v.reflect),'days with a verse or reflection'],[count(v=>v.mood),'mood check-ins']])
+  if(+n)slides.push([num(+n)===String(Math.round(n))&&String(n).includes('.')?n:num(+n),text]);
+ if(nights){const i=slides.findIndex(x=>x[1].startsWith('hours of sleep'));slides[i][0]=(sum('sleep')/nights).toFixed(1)}
+ for(const c of CATS)if(total(c))slides.push([cash(total(c)),(c==='Payroll'?'earned from ':'spent on ')+c.toLowerCase()]);
+ slides.push(['You matter','Every page counted, including the hard days.']);
+ at=0;$('wtitle').textContent=y+' year in review';slide();$('wrap').showModal()}
+$('wprev').onclick=()=>{at--;slide()};$('wnext').onclick=()=>{at++;slide()};$('wclose').onclick=()=>$('wrap').close();
+function newYear(){const y=String(+day().slice(0,4)-1);if(!of('well').some(([,v])=>v.date.startsWith(y)))return;
+ try{if(localStorage.getItem('wrapped-'+y))return;localStorage.setItem('wrapped-'+y,'1')}catch(e){return}wrapped(y)}
+$('finish').onclick=()=>{const w=today(),d=cur();if(w.done)return patch({done:false,entry:'',extra:(w.entry||'').split('\n').filter(x=>x.startsWith('Chore done: '))});
+ if(patch({done:true,entry:[...new Set([...lines(w),...moneyOn(d),...choresOn(d)])].join('\n')}))celebrate(today())};
 function on(f,fn){$(f).onsubmit=e=>{e.preventDefault();if(fn(Object.fromEntries(new FormData(e.target))))e.target.reset()}}
 on('fMed',x=>write(uid(),{type:'med',name:x.name.trim(),at:Date.now()}));
-on('fMoney',x=>write(uid(),{type:'money',name:x.name,amt:+x.amt,dir:x.name==='Payroll'?'in':'out',date:day(),at:Date.now()}));
+on('fMoney',x=>{const old=items[editId],ok=write(old?editId:uid(),{type:'money',name:x.name,amt:+x.amt,dir:x.name==='Payroll'?'in':'out',date:old?old.date:cur(),at:old?old.at:Date.now()});editId='';return ok});
 on('fBudget',x=>write('budget',{type:'budget',v:+x.v}));
 on('fChore',x=>write(uid(),{type:'chore',name:x.name,every:+x.every,done:''}));
-function route(){const v=location.hash==='#journal'?'journal':'today';for(const i of ['today','journal'])$(i).hidden=i!==v;
+function go(d){document.activeElement.blur();sel=d&&d<day()?d:'';editId='';$('fMoney').reset();render()}
+$('pick').onchange=e=>go(e.target.value);
+function chart(title,pts,dots){const have=pts.filter(p=>p[1]!=null),a=document.createElement('article'),h=document.createElement('strong');h.textContent=title;a.append(h);
+ if(!have.length){a.append('\nNothing to graph yet.');$('graphs').append(a);return}
+ const v=have.map(p=>p[1]),lo=dots?Math.min(...v):Math.min(0,...v),hi=Math.max(...v,dots?lo+1:1),y=n=>95-(n-lo)/(hi-lo||1)*90,w=300/pts.length;
+ const shapes=pts.map(([l,n],i)=>n==null?'':dots?`<circle cx="${i*w+w/2}" cy="${y(n)}" r="3"/>`:`<rect x="${i*w+1}" y="${Math.min(y(n),y(0))}" width="${w-2}" height="${Math.max(2,Math.abs(y(n)-y(0)))}"/>`).join('');
+ a.insertAdjacentHTML('beforeend',`<svg viewBox="0 0 300 100" style="width:100%;fill:var(--pink)" aria-hidden="true">${shapes}</svg>`);
+ a.append(`${pts[0][0]} to ${pts.at(-1)[0]}. Latest: ${v.at(-1)}. Lowest: ${Math.min(...v)}. Highest: ${Math.max(...v)}.`);$('graphs').append(a)}
+function graphs(){$('graphs').textContent='';
+ const dates=[...Array(30)].map((_,i)=>{const t=new Date(day()+'T12:00');t.setDate(t.getDate()-29+i);return day(t)});
+ const g=(title,f,dots)=>chart(title,dates.map(d=>{const w=items['w-'+d],n=w?f(w):null;return[d.slice(5),n===''||n==null?null:+n]}),dots);
+ const map=(k,o)=>w=>o[w[k]];
+ g('Mood (-3 very low, 0 steady, 3 very high)',map('mood',{'Very low':-3,'Low':-2,'A bit low':-1,'Steady':0,'A bit high':1,'High':2,'Very high':3}));
+ g('Mixed mood days (1 = mixed)',w=>w.mood?+(w.mood.startsWith('Mixed')):null);
+ g('Energy (1 low, 3 high)',map('energy',{Low:1,Usual:2,High:3}));
+ g('Irritability (0 none, 2 a lot)',map('irritable',{None:0,Some:1,'A lot':2}));
+ g('SI (0 no, 1 thoughts, 2 plan or urge)',map('si',{'No':0,'Yes, thoughts':1,'Yes, with a plan or urge to act':2}));
+ g('Meds ticked',w=>w.taken?w.taken.length:null);
+ g('Sleep hours',w=>w.sleep);g('Sleep quality (1 tired, 3 rested)',map('rest',{Tired:1,Okay:2,Rested:3}));
+ g('Water (cups)',w=>w.water);g('Steps',w=>w.steps);g('Workout minutes',w=>w.move);g('Weigh-in (lb)',w=>w.weight,true);
+ g('Meals and snacks logged',w=>['breakfast','lunch','dinner','snacks'].filter(k=>w[k]).length);
+ g('Reading minutes',w=>w.readmin);g('Pages read',w=>w.pages);
+ g('Books finished',w=>w.finished?1:null);g('Bible verse or reflection (1 = logged)',w=>w.ref||w.verse||w.reflect?1:null);g('Notes written (1 = yes)',w=>w.note?1:null);
+ g('Chores done (finished days)',w=>w.entry?w.entry.split('\n').filter(x=>x.startsWith('Chore done: ')).length:null);
+ const money=of('money').map(x=>x[1]),months=[...new Set(money.map(v=>v.date.slice(0,7)))].sort().slice(-6);
+ for(const c of new Set([...CATS,...money.map(v=>v.name)]))if(money.some(v=>v.name===c))chart(c+' by month ($)',months.map(m=>[m,Math.round(money.filter(v=>v.name===c&&v.date.startsWith(m)).reduce((t,v)=>t+v.amt,0)*100)/100]))}
+function route(){const h=location.hash.slice(1),v=['journal','graphs'].includes(h)?h:'today';for(const i of ['today','journal','graphs'])$(i).hidden=i!==v;
  Q('nav a').forEach(a=>a.hash==='#'+v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'))}
 addEventListener('hashchange',route);route();
 document.addEventListener('visibilitychange',()=>ready&&render());
-function local(){try{items=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}ready=true;$('status').textContent='Saved in this browser only.';render()}
+function local(){try{items=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}ready=true;$('status').textContent='Saved in this browser only.';render();newYear()}
 (async()=>{let db=null,user=null;
  try{if(window.claude){db=await claude.use('db');user=await claude.use('user')}}catch(e){}
  if(!db||!user)return local();
